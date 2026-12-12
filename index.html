@@ -45,6 +45,16 @@ select,input[type=text],input[type=password],textarea.s{width:100%;background:#0
 #runner.open{display:flex}
 #runner .bar{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;color:var(--gold);font-weight:700}
 #runner iframe{flex:1;width:100%;border:0;background:#000}
+form{flex-wrap:wrap}
+#tools{width:100%;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#tools button{padding:6px 10px;font-size:14px}
+#tools button.on{background:var(--gold);color:#1b1305;border-color:var(--gold)}
+#att{font-size:12px;color:var(--gold)}
+#att button{padding:1px 7px;margin-left:4px}
+.acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.acts button{padding:3px 9px;font-size:12px;border-radius:8px;color:var(--muted)}
+.acts button.sel{color:var(--gold);border-color:var(--gold)}
+.msg img{max-width:100%;border-radius:10px;display:block;margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -54,6 +64,7 @@ select,input[type=text],input[type=password],textarea.s{width:100%;background:#0
 </header>
 <div id="chat"></div>
 <form id="form">
+  <div id="tools"><button type="button" id="attBtn">Fichier</button><button type="button" id="camBtn">Photo</button><button type="button" id="micBtn">Micro</button><button type="button" id="autoBtn">Lecture auto : non</button><span id="att"></span><input type="file" id="fileIn" accept="image/*,.txt,.md,.csv,.json,.js,.html,.css,.srt" hidden><input type="file" id="camIn" accept="image/*" capture="environment" hidden></div>
   <textarea id="input" rows="1" placeholder="Écris ton message…"></textarea>
   <button class="gold" id="sendBtn" type="submit">Envoyer</button>
 </form>
@@ -79,6 +90,9 @@ select,input[type=text],input[type=password],textarea.s{width:100%;background:#0
     <input id="aiName" type="text" autocomplete="off">
     <label for="sys">Personnalité de ton IA</label>
     <textarea class="s" id="sys" rows="4"></textarea>
+    <label for="elkey">Clé ElevenLabs pour la voix off (optionnel)</label>
+    <input id="elkey" type="password" autocomplete="off" placeholder="Colle ta clé ici">
+    <div class="hint">Gratuite sur <a href="https://elevenlabs.io" target="_blank" rel="noopener">elevenlabs.io</a> (profil, puis API Keys). Gardée seulement dans ton navigateur.</div>
     <div class="hint">Ta clé n’est jamais écrite dans le code du site. Elle reste sur ton téléphone. Ne la partage avec personne.</div>
     <div class="row"><button id="clearBtn">Effacer l’historique</button><button class="gold" id="saveBtn">Enregistrer</button></div>
   </div>
@@ -89,7 +103,7 @@ var PROVIDERS = {
   gemini: { name: "Google Gemini", model: "gemini-2.5-flash",
     url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", kind: "openai",
     help: "Clé gratuite : <a href=\"https://aistudio.google.com/apikey\" target=\"_blank\" rel=\"noopener\">aistudio.google.com/apikey</a> (connexion avec un compte Google)." },
-  groq: { name: "Groq", model: "llama-3.3-70b-versatile",
+  groq: { name: "Groq", model: "openai/gpt-oss-120b",
     url: "https://api.groq.com/openai/v1/chat/completions", kind: "openai",
     help: "Clé gratuite : <a href=\"https://console.groq.com/keys\" target=\"_blank\" rel=\"noopener\">console.groq.com/keys</a>." },
   openrouter: { name: "OpenRouter", model: "meta-llama/llama-3.3-70b-instruct:free",
@@ -100,15 +114,16 @@ var PROVIDERS = {
     help: "Payant, à l’usage : <a href=\"https://platform.claude.com\" target=\"_blank\" rel=\"noopener\">platform.claude.com</a>." }
 };
 var DEFAULT_SYS = "Tu es un assistant sympa et utile. Tu réponds en français simple, avec des phrases courtes et claires.";
-var TOOL_PROMPT = "\n\nTu peux créer des animations vidéo avec du code JavaScript qui s’exécute dans le navigateur de l’utilisateur. Quand il demande une vidéo, une animation ou un montage, réponds avec UN SEUL bloc de code ```js complet qui appelle la fonction makeVideo. Fonction fournie : makeVideo({ width: 540, height: 960, fps: 30, duration: SECONDES, draw: function(ctx, t, w, h) { ... } }). La fonction draw est appelée à chaque image : ctx est un contexte Canvas 2D, t est le temps en secondes, w et h sont la taille. Règles : pas d’import, pas de librairie externe, pas d’image externe, pas de fetch. Dessine tout avec le Canvas (rectangles, cercles, dégradés, texte avec ctx.font = \"bold 60px sans-serif\"). Calcule tout à partir de t pour des animations fluides (texte qui apparaît mot par mot, zoom, flash, couleurs). Utilise le format vertical 540x960 pour TikTok. Après le code, écris 2 phrases très simples qui expliquent la vidéo. Si l’utilisateur colle une erreur, renvoie le code complet corrigé.";
+var TOOL_PROMPT = "\n\nTu peux créer des animations vidéo avec du code JavaScript qui s’exécute dans le navigateur de l’utilisateur. Quand il demande une vidéo, une animation ou un montage, réponds avec UN SEUL bloc de code ```js complet qui appelle la fonction makeVideo. Fonction fournie : makeVideo({ width: 540, height: 960, fps: 30, duration: SECONDES, draw: function(ctx, t, w, h) { ... } }). La fonction draw est appelée à chaque image : ctx est un contexte Canvas 2D, t est le temps en secondes, w et h sont la taille. Règles : pas d’import, pas de librairie externe, pas d’image externe, pas de fetch. Dessine tout avec le Canvas (rectangles, cercles, dégradés, texte avec ctx.font = \"bold 60px sans-serif\"). Calcule tout à partir de t pour des animations fluides (texte qui apparaît mot par mot, zoom, flash, couleurs). Utilise le format vertical 540x960 pour TikTok. Après le code, écris 2 phrases très simples qui expliquent la vidéo. Si l’utilisateur colle une erreur, renvoie le code complet corrigé. MODE GLOWERA (par défaut pour toute vidéo TikTok) : appelle makeVideo({ script: 'texte complet que la voix va dire' }) SANS fonction draw. Le site fabrique tout seul le fond noir et or, les mots un par un calés sur la voix de l’utilisateur, et la fin « Suis-nous » avec sa photo et la barre @ glowera.daily0_1. Toi, tu écris seulement le script : en français, phrases courtes, ton motivant, 180 à 220 mots pour dépasser une minute, avec des points et des virgules là où la voix fait une pause. Pas d’emojis, pas de musique. N’utilise le mode draw que si l’utilisateur demande un visuel précis : alors fond noir et or, un mot à la fois, jamais d’emojis qui flottent, code léger car son téléphone est lent.";
 var CODES = [];
 var KEY = "monia_v1";
 var S = { provider: "gemini", keys: {}, models: {}, aiName: "Mon IA", sys: DEFAULT_SYS, history: [] };
 
 function load() {
   try { var raw = localStorage.getItem(KEY); if (raw) { var o = JSON.parse(raw); for (var k in o) S[k] = o[k]; } } catch (e) {}
+  if (S.models && S.models.groq === "llama-3.3-70b-versatile") delete S.models.groq;
 }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S, function (k, v) { return k === "img" ? undefined : v; })); } catch (e) {} }
 
 var $ = function (id) { return document.getElementById(id); };
 function esc(t) { return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
@@ -132,16 +147,18 @@ function draw() {
     chat.innerHTML = "<div class=\"empty\"><b>" + esc(S.aiName || "Mon IA") + "</b><br>Écris un message pour commencer.<br>Si rien ne marche, ouvre « Réglages » et colle ta clé API.<div class=\"chips\"><button class=\"chip\" data-t=\"Fais une vidéo de motivation de 10 secondes, fond noir et or, avec un texte qui apparaît mot par mot : Ne lâche jamais.\">🎬 Vidéo de motivation noir et or</button><button class=\"chip\" data-t=\"Fais une vidéo de 8 secondes avec un gros mot qui frappe à chaque seconde : DISCIPLINE, EFFORT, PATIENCE, FOCUS, avec des couleurs qui changent.\">⚡ Mots qui frappent</button></div></div>";
     return;
   }
-  S.history.forEach(function (m) {
+  S.history.forEach(function (m, idx) {
     var d = document.createElement("div");
     d.className = "msg " + (m.error ? "err" : m.role === "user" ? "user" : "ai");
-    d.innerHTML = render(m.content); chat.appendChild(d);
+    d.innerHTML = (m.img ? "<img src=\"" + m.img + "\" alt=\"\">" : "") + render(m.content);
+    if (m.role === "assistant") d.innerHTML += "<div class=\"acts\"><button data-a=\"copy\" data-i=\"" + idx + "\">Copier</button><button data-a=\"say\" data-i=\"" + idx + "\">Lire</button><button data-a=\"up\" data-i=\"" + idx + "\" class=\"" + (m.rate === 1 ? "sel" : "") + "\">👍</button><button data-a=\"down\" data-i=\"" + idx + "\" class=\"" + (m.rate === -1 ? "sel" : "") + "\">👎</button></div>";
+    chat.appendChild(d);
   });
   chat.scrollTop = chat.scrollHeight;
 }
 function openSettings() {
   $("provider").value = S.provider; fillProvider();
-  $("aiName").value = S.aiName; $("sys").value = S.sys; $("settings").classList.add("open");
+  $("aiName").value = S.aiName; $("sys").value = S.sys; $("elkey").value = S.elkey || ""; $("settings").classList.add("open");
 }
 function fillProvider() {
   var p = $("provider").value, P = PROVIDERS[p];
@@ -151,16 +168,26 @@ function saveSettings() {
   var p = $("provider").value; S.provider = p;
   S.keys[p] = $("apikey").value.trim(); S.models[p] = $("model").value.trim() || PROVIDERS[p].model;
   S.aiName = $("aiName").value.trim() || "Mon IA"; S.sys = $("sys").value.trim() || DEFAULT_SYS;
+  var nk = $("elkey").value.trim(); if (nk !== S.elkey) S.elvoice = ""; S.elkey = nk;
   save(); $("settings").classList.remove("open"); draw();
 }
-function msgs() {
-  return S.history.filter(function (m) { return !m.error; }).slice(-20).map(function (m) { return { role: m.role, content: m.content }; });
+function msgs(kind) {
+  var h = S.history.filter(function (m) { return !m.error; }).slice(-20), last = -1;
+  h.forEach(function (m, i) { if (m.img) last = i; });
+  return h.map(function (m, i) {
+    var text = m.content + (m.file ? "\n\n--- Fichier " + m.fname + " ---\n" + m.file : "");
+    if (m.img && i === last && m.role === "user") {
+      if (kind === "claude") return { role: "user", content: [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: m.img.split(",")[1] } }, { type: "text", text: text }] };
+      return { role: "user", content: [{ type: "text", text: text }, { type: "image_url", image_url: { url: m.img } }] };
+    }
+    return { role: m.role, content: text };
+  });
 }
 function explain(status, body) {
   var hint = "";
   if (status === 401 || status === 403) hint = " La clé semble incorrecte ou refusée. Vérifie-la dans « Réglages ».";
   else if (status === 429) hint = " Tu as atteint la limite gratuite. Attends un peu, ou change de fournisseur.";
-  else if (status === 404 || status === 400) hint = " Le nom du modèle a peut-être changé. Change-le dans « Réglages ».";
+  else if (status === 404 || status === 400) hint = HASIMG ? " Ce modèle ne lit peut-être pas les photos. Pour les photos, choisis Gemini dans « Réglages »." : " Le nom du modèle a peut-être changé. Change-le dans « Réglages ».";
   return "Erreur " + status + "." + hint + (body ? "\n" + String(body).slice(0, 200) : "");
 }
 async function ask() {
@@ -169,12 +196,12 @@ async function ask() {
   var res, data;
   if (P.kind === "claude") {
     res = await fetch(P.url, { method: "POST", headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
-      body: JSON.stringify({ model: model, max_tokens: 1500, system: S.sys + TOOL_PROMPT, messages: msgs() }) });
+      body: JSON.stringify({ model: model, max_tokens: 4000, system: S.sys + TOOL_PROMPT, messages: msgs(P.kind) }) });
   } else {
     var headers = { "content-type": "application/json", "authorization": "Bearer " + key };
     if (p === "openrouter") headers["X-Title"] = S.aiName || "Mon IA";
     res = await fetch(P.url, { method: "POST", headers: headers,
-      body: JSON.stringify({ model: model, messages: [{ role: "system", content: S.sys + TOOL_PROMPT }].concat(msgs()) }) });
+      body: JSON.stringify({ model: model, messages: [{ role: "system", content: S.sys + TOOL_PROMPT }].concat(msgs(P.kind)) }) });
   }
   var txt = await res.text();
   try { data = JSON.parse(txt); } catch (e) { data = null; }
@@ -186,13 +213,17 @@ var busy = false;
 async function send(e) {
   if (e) e.preventDefault();
   var box = $("input"), text = box.value.trim();
-  if (!text || busy) return;
+  if ((!text && !PEND) || busy) return;
   box.value = ""; box.style.height = "auto"; busy = true; $("sendBtn").disabled = true;
-  S.history.push({ role: "user", content: text }); save(); draw();
+  var um = { role: "user", content: text || "Regarde ce fichier." };
+  if (PEND) { if (PEND.img) um.img = PEND.img; if (PEND.file) { um.file = PEND.file; um.fname = PEND.name; um.content += "\n[Fichier : " + PEND.name + "]"; } }
+  HASIMG = !!um.img; setPend(null);
+  S.history.push(um); save(); draw();
   var chat = $("chat"), wait = document.createElement("div"); wait.className = "msg ai"; wait.textContent = "…"; chat.appendChild(wait); chat.scrollTop = chat.scrollHeight;
   try {
     var answer = await ask();
     S.history.push({ role: "assistant", content: answer });
+    if (autoSpeak || voiceTurn) speak(answer);
   } catch (err) {
     var m;
     if (err && err.message === "NOKEY") m = "Il manque ta clé API. Ouvre « Réglages » pour la coller.";
@@ -200,7 +231,7 @@ async function send(e) {
     else m = "Impossible de contacter le service. Vérifie ta connexion internet, puis réessaie.";
     S.history.push({ role: "assistant", content: m, error: true });
   }
-  save(); busy = false; $("sendBtn").disabled = false; draw();
+  voiceTurn = false; save(); busy = false; $("sendBtn").disabled = false; draw();
 }
 $("form").addEventListener("submit", send);
 $("input").addEventListener("input", function () { this.style.height = "auto"; this.style.height = Math.min(this.scrollHeight, 140) + "px"; });
@@ -220,26 +251,102 @@ function runtime() {
     var b = document.createElement("button"); b.textContent = "Demander à l’IA de corriger";
     b.onclick = function () { post({ type: "fix", msg: msg }); }; e.appendChild(b);
   }
+  var GLW = null, voiceDur = 0, vS = 0, vE = 0, photo = null, bgc = null;
+  function plan() {
+    if (!cfg || !cfg.script) { GLW = null; return; }
+    var ws = String(cfg.script).split(/\s+/).filter(Boolean), a = [], tot = 0, acc = 0, i, n, p;
+    for (i = 0; i < ws.length; i++) {
+      n = ws[i].replace(/[^A-Za-zÀ-ÿ0-9]/g, "").length + 2; p = /[.!?…]$/.test(ws[i]) ? 5 : /[,;:]$/.test(ws[i]) ? 2.5 : 0;
+      a.push({ w: ws[i], n: n + p }); tot += n + p;
+    }
+    var s0 = voiceDur ? vS : 0, e0 = voiceDur ? vE : Math.max(cfg.duration || 0, ws.length * 0.4);
+    for (i = 0; i < a.length; i++) { a[i].t0 = s0 + (e0 - s0) * acc / tot; acc += a[i].n; a[i].t1 = s0 + (e0 - s0) * acc / tot; }
+    GLW = { a: a, end: e0 + 0.5, total: e0 + 5 };
+  }
+  function drawGL(c, t, w, h, user) {
+    if (!bgc) {
+      bgc = document.createElement("canvas"); bgc.width = w; bgc.height = h;
+      var b = bgc.getContext("2d"), g = b.createRadialGradient(w / 2, h * 0.45, 20, w / 2, h * 0.45, h * 0.7);
+      g.addColorStop(0, "#1c1408"); g.addColorStop(1, "#050403"); b.fillStyle = g; b.fillRect(0, 0, w, h);
+    }
+    c.globalAlpha = 1; c.drawImage(bgc, 0, 0); user(c, t, w, h);
+    c.textAlign = "center"; c.textBaseline = "middle"; c.globalAlpha = 1;
+    c.fillStyle = "rgba(255,200,80,.75)"; c.font = "bold 26px sans-serif"; c.fillText("GLOWERA", w / 2, 70);
+    if (t < GLW.end) {
+      var a = GLW.a, k = 0; while (k < a.length - 1 && a[k + 1].t0 <= t) k++;
+      var x = a[k];
+      if (!x.sz) { c.font = "bold 100px sans-serif"; x.sz = Math.min(100, Math.floor(100 * w * 0.86 / Math.max(c.measureText(x.w).width, 1))); }
+      var q = Math.min(1, Math.max(0, (t - x.t0) / 0.12)), sc = 0.85 + 0.15 * (1 - Math.pow(1 - q, 3));
+      c.save(); c.translate(w / 2, h * 0.45); c.scale(sc, sc); c.globalAlpha = 0.3 + 0.7 * q;
+      c.font = "bold " + x.sz + "px sans-serif"; c.fillStyle = "#f5f1e8"; c.fillText(x.w, 0, 0); c.restore();
+      c.fillStyle = "#ffc850"; c.fillRect(0, h - 10, w * Math.min(1, t / GLW.end), 5);
+      return;
+    }
+    c.globalAlpha = Math.min(1, (t - GLW.end) / 0.5);
+    var ty = h * 0.42;
+    if (photo) {
+      var r = 110, py = h * 0.28, m = Math.max(2 * r / photo.width, 2 * r / photo.height);
+      c.save(); c.beginPath(); c.arc(w / 2, py, r, 0, 6.2832); c.clip();
+      c.drawImage(photo, w / 2 - photo.width * m / 2, py - photo.height * m / 2, photo.width * m, photo.height * m); c.restore();
+      c.lineWidth = 5; c.strokeStyle = "#ffc850"; c.beginPath(); c.arc(w / 2, py, r + 4, 0, 6.2832); c.stroke(); ty = py + r + 90;
+    }
+    c.fillStyle = "#ffc850"; c.font = "bold 78px sans-serif"; c.fillText("Suis-nous", w / 2, ty);
+    var bx = w * 0.08, bw = w * 0.84, bh = 84, by = ty + 70, rr = 42;
+    c.beginPath(); c.moveTo(bx + rr, by); c.arcTo(bx + bw, by, bx + bw, by + bh, rr); c.arcTo(bx + bw, by + bh, bx, by + bh, rr);
+    c.arcTo(bx, by + bh, bx, by, rr); c.arcTo(bx, by, bx + bw, by, rr); c.closePath();
+    c.fillStyle = "#16110a"; c.fill(); c.lineWidth = 3; c.strokeStyle = "#ffc850"; c.stroke();
+    c.lineWidth = 4; c.beginPath(); c.arc(bx + 46, by + bh / 2 - 3, 13, 0, 6.2832); c.moveTo(bx + 55, by + bh / 2 + 6); c.lineTo(bx + 66, by + bh / 2 + 17); c.stroke();
+    c.textAlign = "left"; c.fillStyle = "#f5f1e8"; c.font = "bold 32px sans-serif"; c.fillText("@ glowera.daily0_1", bx + 84, by + bh / 2);
+  }
   window.onerror = function (m, s2, l) { showErr("Erreur : " + m + (l ? " (ligne " + l + ")" : "")); };
   window.addEventListener("unhandledrejection", function (ev) { showErr("Erreur : " + ((ev.reason && ev.reason.message) || ev.reason)); });
   window.makeVideo = function (c) {
-    cfg = Object.assign({ width: 540, height: 960, fps: 30, duration: 8, draw: function () {} }, c);
+    cfg = Object.assign({ width: 540, height: 960, fps: 24, duration: 8, draw: function () {} }, c);
+    if (cfg.script) { var ud = cfg.draw; cfg.draw = function (c2, t2, w2, h2) { drawGL(c2, t2, w2, h2, ud); }; plan(); }
     cv.width = cfg.width; cv.height = cfg.height;
     try { cfg.draw(ctx, 0, cfg.width, cfg.height); } catch (e) { showErr("Erreur : " + e.message); return; }
-    st.textContent = "Prêt : " + cfg.duration + " secondes. Ajoute ta voix si tu veux, puis enregistre.";
+    st.textContent = "Prêt : " + Math.round(GLW ? GLW.total : cfg.duration) + " secondes. Ajoute ta voix si tu veux, puis enregistre.";
     document.getElementById("ctl").style.display = "block";
   };
   setTimeout(function () { if (!cfg && !document.getElementById("err").innerHTML) showErr("Le code n’a pas appelé makeVideo(...)."); }, 1500);
+  function setAudio(ab, label) {
+    audioBuf = ab; st.textContent = "Audio ajouté : " + label;
+    try {
+      var ac0 = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100 });
+      ac0.decodeAudioData(audioBuf.slice(0)).then(function (b) {
+        var d = b.getChannelData(0), win = 882, k, j, sum, s0 = -1, e0 = 0;
+        for (k = 0; k * win < d.length; k++) {
+          sum = 0; for (j = k * win; j < Math.min(d.length, (k + 1) * win); j += 4) sum += d[j] * d[j];
+          if (Math.sqrt(sum / (win / 4)) > 0.02) { if (s0 < 0) s0 = k * win / b.sampleRate; e0 = (k + 1) * win / b.sampleRate; }
+        }
+        voiceDur = b.duration; vS = Math.max(0, s0); vE = e0 || b.duration; plan();
+        st.textContent = label + " prête (" + Math.round(voiceDur) + " s). Tu peux enregistrer la vidéo."; ac0.close();
+      });
+    } catch (x) {}
+  }
+  window.addEventListener("message", function (ev) {
+    if (!ev.data) return;
+    if (ev.data.type === "voicemsg") st.textContent = ev.data.msg;
+    if (ev.data.type === "voice") setAudio(ev.data.buf, "Voix off");
+  });
+  document.getElementById("vo").onclick = function () {
+    if (!cfg || !cfg.script) { st.textContent = "La voix off marche avec le mode GLOWERA (script)."; return; }
+    post({ type: "voice", text: cfg.script });
+  };
   document.getElementById("aud").onchange = function () {
     var f = this.files[0]; if (!f) return; var r = new FileReader();
-    r.onload = function () { audioBuf = r.result; st.textContent = "Audio ajouté : " + f.name; }; r.readAsArrayBuffer(f);
+    r.onload = function () { setAudio(r.result, f.name); }; r.readAsArrayBuffer(f);
+  };
+  document.getElementById("pho").onchange = function () {
+    var f = this.files[0]; if (!f) return; var im = new Image();
+    im.onload = function () { photo = im; st.textContent = "Photo ajoutée."; }; im.src = URL.createObjectURL(f);
   };
   document.getElementById("rec").onclick = async function () {
     var btn = this; btn.disabled = true; document.getElementById("out").innerHTML = "";
     try {
-      var dur = cfg.duration, stream = cv.captureStream(cfg.fps), src = null;
+      var dur = GLW ? GLW.total : cfg.duration, stream = cv.captureStream(cfg.fps), src = null;
       if (audioBuf) {
-        var ac = new (window.AudioContext || window.webkitAudioContext)(), dest = ac.createMediaStreamDestination();
+        var ac = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100 }), dest = ac.createMediaStreamDestination();
         src = ac.createBufferSource(); src.buffer = await ac.decodeAudioData(audioBuf.slice(0)); src.connect(dest);
         dest.stream.getAudioTracks().forEach(function (t) { stream.addTrack(t); });
         dur = Math.max(dur, src.buffer.duration + 0.3);
@@ -273,8 +380,24 @@ function runtimeHTML(code) {
     "#st{margin:10px 0;font-size:14px;color:#ffc850}#ctl{display:none}button,label.f{display:inline-block;margin:4px 4px 4px 0;padding:10px 14px;border-radius:10px;border:1px solid #2b2216;background:#221a0e;color:#f5f1e8;font:inherit}" +
     "#rec{background:#ffc850;color:#1b1305;font-weight:700;border:0}#err{display:none;margin-top:10px;padding:10px;border-radius:10px;background:#2a1511;color:#ff7a6b}video{width:100%;max-height:52vh;margin-top:10px;border-radius:10px}a{color:#ffc850;display:block;margin:8px 0}.note{font-size:12px;color:#a89f8c}input[type=file]{display:none}" +
     "</style></head><body><canvas id=\"cv\" width=\"540\" height=\"960\"></canvas><div id=\"st\">Préparation…</div>" +
-    "<div id=\"ctl\"><label class=\"f\">🎙️ Ajouter ma voix (mp3)<input id=\"aud\" type=\"file\" accept=\"audio/*\"></label><button id=\"rec\">⏺ Enregistrer la vidéo</button></div>" +
+    "<div id=\"ctl\"><label class=\"f\">🎙️ Ajouter ma voix (mp3)<input id=\"aud\" type=\"file\" accept=\"audio/*\"></label><label class=\"f\">Ma photo (fin)<input id=\"pho\" type=\"file\" accept=\"image/*\"></label><button id=\"vo\">Créer ma voix off</button><button id=\"rec\">⏺ Enregistrer la vidéo</button></div>" +
     "<div id=\"out\"></div><div id=\"err\"></div><script>(" + runtime.toString() + ")();<\/script><script>" + safe + "<\/script></body></html>";
+}
+async function makeVoice(text) {
+  var fr = $("runFrame").contentWindow, key = S.elkey;
+  function say(m) { fr.postMessage({ type: "voicemsg", msg: m }, "*"); }
+  if (!key) { say("Ajoute ta clé ElevenLabs dans « Réglages » (elevenlabs.io, gratuit)."); return; }
+  try {
+    say("Création de la voix off…");
+    if (!S.elvoice) {
+      var r0 = await fetch("https://api.elevenlabs.io/v1/voices", { headers: { "xi-api-key": key } }), j0 = await r0.json();
+      if (!r0.ok || !j0.voices || !j0.voices.length) throw new Error("Aucune voix trouvée. Vérifie ta clé.");
+      S.elvoice = j0.voices[0].voice_id; save();
+    }
+    var r = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" + S.elvoice + "?output_format=mp3_44100_128", { method: "POST", headers: { "xi-api-key": key, "content-type": "application/json" }, body: JSON.stringify({ text: text, model_id: "eleven_multilingual_v2" }) });
+    if (!r.ok) { var tx = await r.text(); if (r.status === 400 || r.status === 404) { S.elvoice = ""; save(); } throw new Error("Erreur " + r.status + ". " + tx.slice(0, 120)); }
+    fr.postMessage({ type: "voice", buf: await r.arrayBuffer() }, "*");
+  } catch (err) { say("Voix off impossible : " + (err.message || err)); }
 }
 function openRunner(code) { $("runFrame").srcdoc = runtimeHTML(code); $("runner").classList.add("open"); }
 function closeRunner() { $("runner").classList.remove("open"); $("runFrame").srcdoc = ""; }
@@ -283,12 +406,77 @@ $("chat").addEventListener("click", function (e) {
   var t = e.target;
   if (t.classList && t.classList.contains("runbtn")) openRunner(CODES[parseInt(t.getAttribute("data-i"), 10)]);
   if (t.classList && t.classList.contains("chip")) { $("input").value = t.getAttribute("data-t"); $("input").focus(); }
+  var a = t.getAttribute && t.getAttribute("data-a");
+  if (a) {
+    var m = S.history[parseInt(t.getAttribute("data-i"), 10)];
+    if (a === "copy") copyText(m.content, t);
+    else if (a === "say") speak(m.content);
+    else { var v = a === "up" ? 1 : -1; m.rate = m.rate === v ? 0 : v; save(); var c = $("chat"), st = c.scrollTop; draw(); c.scrollTop = st; }
+  }
 });
 window.addEventListener("message", function (e) {
-  if (e.source !== $("runFrame").contentWindow || !e.data || e.data.type !== "fix") return;
+  if (e.source !== $("runFrame").contentWindow || !e.data) return;
+  if (e.data.type === "voice") { makeVoice(String(e.data.text || "")); return; }
+  if (e.data.type !== "fix") return;
   closeRunner(); $("input").value = "Ton code a donné cette erreur : " + String(e.data.msg).slice(0, 300) + ". Corrige-le et renvoie le code complet.";
   send();
 });
+var PEND = null, HASIMG = false, autoSpeak = false, voiceTurn = false, listening = false, rec = null;
+var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+function setPend(p) { PEND = p; $("att").innerHTML = p ? esc(p.name) + "<button type=\"button\" id=\"attX\">✕</button>" : ""; }
+function pick(f) {
+  if (!f) return;
+  if (f.type.indexOf("image/") === 0) {
+    var img = new Image(), url = URL.createObjectURL(f);
+    img.onload = function () {
+      var k = Math.min(1, 1024 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      setPend({ name: f.name || "photo", img: c.toDataURL("image/jpeg", 0.8) }); URL.revokeObjectURL(url);
+    };
+    img.onerror = function () { $("att").textContent = "Image illisible."; };
+    img.src = url;
+  } else if (f.type.indexOf("text/") === 0 || /\.(txt|md|csv|json|js|html|css|srt)$/i.test(f.name)) {
+    var r = new FileReader();
+    r.onload = function () { setPend({ name: f.name, file: String(r.result).slice(0, 15000) }); };
+    r.readAsText(f);
+  } else { $("att").textContent = "Type non lu. Envoie une photo ou un fichier texte."; }
+}
+function speak(t) {
+  if (!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  var clean = t.replace(/```[\s\S]*?```/g, " Voici le code. ").replace(/[*_#`]/g, "");
+  var u = new SpeechSynthesisUtterance(clean); u.lang = "fr-FR";
+  var v = speechSynthesis.getVoices().filter(function (x) { return x.lang && x.lang.toLowerCase().indexOf("fr") === 0; });
+  if (v.length) u.voice = v[0];
+  speechSynthesis.speak(u);
+}
+function copyText(t, btn) {
+  function ok() { btn.textContent = "Copié"; setTimeout(function () { btn.textContent = "Copier"; }, 1500); }
+  function fb() { var x = document.createElement("textarea"); x.value = t; document.body.appendChild(x); x.select(); try { document.execCommand("copy"); ok(); } catch (e) {} x.remove(); }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, fb); else fb();
+}
+function toggleMic() {
+  if (!SR) { $("att").textContent = "Dictée indisponible ici. Ouvre le site avec Chrome."; return; }
+  if (listening) { rec.stop(); return; }
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  var got = ""; rec = new SR(); rec.lang = "fr-FR"; rec.interimResults = true; rec.continuous = false;
+  rec.onresult = function (e) { var t = ""; for (var i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; $("input").value = t; got = t; };
+  rec.onerror = function (e) { $("att").textContent = "Micro : " + e.error + ". Autorise le micro pour ce site."; };
+  rec.onend = function () { listening = false; $("micBtn").classList.remove("on"); $("micBtn").textContent = "Micro"; if (got.trim()) { voiceTurn = true; send(); } };
+  rec.start(); listening = true; $("micBtn").classList.add("on"); $("micBtn").textContent = "J’écoute…";
+}
+$("attBtn").addEventListener("click", function () { $("fileIn").click(); });
+$("camBtn").addEventListener("click", function () { $("camIn").click(); });
+$("fileIn").addEventListener("change", function () { pick(this.files[0]); this.value = ""; });
+$("camIn").addEventListener("change", function () { pick(this.files[0]); this.value = ""; });
+$("micBtn").addEventListener("click", toggleMic);
+$("autoBtn").addEventListener("click", function () {
+  autoSpeak = !autoSpeak; this.classList.toggle("on", autoSpeak); this.textContent = "Lecture auto : " + (autoSpeak ? "oui" : "non");
+  if (!autoSpeak && window.speechSynthesis) speechSynthesis.cancel();
+});
+$("att").addEventListener("click", function (e) { if (e.target.id === "attX") setPend(null); });
+if (window.speechSynthesis) speechSynthesis.getVoices();
 load(); draw();
 if (!(S.keys[S.provider])) openSettings();
 </script>
